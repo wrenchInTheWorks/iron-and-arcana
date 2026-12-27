@@ -90,7 +90,7 @@ types the passphrase into an agent. Three traps:
 |---|---|
 | Server stack | `~/Desktop/Iron & Arcana/server`, a **symlink** into a git clone at `~/Documents/Git/iron-and-arcana`. Run `docker compose` from the symlink path: it is the project's recorded working dir |
 | That clone | on **`main`, tracking `origin/main`, clean**. It was on `2.0` at `54de19f` (2026-10-02) with an uncommitted `docker-compose.yml` edit until 2026-11-05. The local `2.0` branch was deleted |
-| Host-specific settings | **all in `.env`**: `INIT_MEMORY=8G`, `MAX_MEMORY=8G`, `VIEW_DISTANCE=24`, `SIMULATION_DISTANCE=8`, `BLUEMAP_BIND=127.0.0.1`, `PACKWIZ_URL` at `v2.4.1` since 2026-11-27 17:41. The `.env` before that is `~/iron-and-arcana-backups/env-2026-11-27-before-2.4.1` |
+| Host-specific settings | **all in `.env`**: `COMPOSE_FILE` and `SLEEP_AFTER_MINUTES=15` (sleeping when empty, on since 2026-12-27), `INIT_MEMORY=8G`, `MAX_MEMORY=8G`, `VIEW_DISTANCE=24`, `SIMULATION_DISTANCE=8`, `BLUEMAP_BIND=127.0.0.1`, `PACKWIZ_URL` at `v2.4.1` since 2026-11-27 17:41. The `.env` before that is `~/iron-and-arcana-backups/env-2026-11-27-before-2.4.1` |
 | What was replaced | `~/iron-and-arcana-backups/` (mode 700): `env-2026-11-05-before` (the old `.env`, which holds the RCON password) and `compose-local-edit-2026-11-05.patch` |
 | Tunnel and DDNS | `cloudflared` from `~/Desktop/Networking/cloudflared-tunnel`, joined to `iron-and-arcana_default` and reaching BlueMap over it, so 8100 does not need publishing. `cloudflare-ddns` from `~/Documents/Git/cloudflare-ddns` |
 | Bot | `~/Documents/Git/wrenchs-toolkit-discord-bot`, on **`master`** tracking `origin/master`, clean. Deployed 2026-11-05 at `308ddef` (pre-generation, `/ia config pregen`, `/ia config restart`). The bot repo's `2.0` branch was fast-forwarded into `master` and deleted the same day, so `master` is live. Update with `git pull --ff-only` then `docker compose up -d --build` |
@@ -1197,15 +1197,15 @@ changed by hand on the host.
 > only after a post-merge version bump produces a verified tag -- and check it
 > with `git rev-parse <tag>` plus `git show <sha>:pack.toml` before trusting it.
 
-### Sleeping when empty: opt-in, and what it touches (2026-12-27)
+### Sleeping when empty: on for the live host since 2026-12-27
 
 Asked for by the owner to cut idle memory. Measured on the live host that day:
 nobody on for 7 days, about 15 hours of play in the month, and Java holding
 9.7 GB (6.9 resident, 2.8 in swap, with the host's 4 GB of swap full). The host
 also runs the owner's Odoo stack now, so that memory has other users.
 
-`server/docker-compose.sleep.yml`, enabled per host with `COMPOSE_FILE` in
-`.env`. The design is in `server/sleep/sleeper.py`, and `server/README.md`
+`server/docker-compose.sleep.yml`, off by default and enabled per host with
+`COMPOSE_FILE` in `.env`. The design is in `server/sleep/sleeper.py`, and `server/README.md`
 "Sleeping when empty" covers use. What is easy to break from elsewhere:
 
 - **`/data/.sleep/state` decides sleep or restart.** Only the watcher writes
@@ -1230,7 +1230,16 @@ restarting, a container restart while asleep staying asleep, and a backup, a
 Chunky run and open connections each holding sleep off. The bot's real RCON
 client and backup code were run against the sleeping container. **Not tested: a
 real Forge client joining.** Joins were made by a script that speaks the
-protocol. **Not on the live host yet.**
+protocol.
+
+**Live since 13:38 the same day**, on the owner's instruction, bot first
+(`829ec0b`) and then the server. The first real sleep was at 13:55:29, after 15
+empty minutes and a clean save. Host memory in use went from 9.2 GB to 2.4 GB.
+A scripted join woke it, joinable again in 77 s. The map comes back about 30 s
+after the game does. To undo it: remove the `COMPOSE_FILE` line from the host's
+`.env` and `docker compose up -d`. The `.env` from before is
+`~/iron-and-arcana-backups/env-2026-12-27-before-sleep`, and the previous bot
+image is tagged `wrenchs-toolkit-bot:before-sleep`.
 
 Rejected, so they are not re-tried: **mc-router** and **lazymc-docker-proxy**
 need `/var/run/docker.sock` behind the public game port. Plain **lazymc** stays

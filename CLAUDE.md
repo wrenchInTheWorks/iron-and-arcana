@@ -1197,6 +1197,47 @@ changed by hand on the host.
 > only after a post-merge version bump produces a verified tag -- and check it
 > with `git rev-parse <tag>` plus `git show <sha>:pack.toml` before trusting it.
 
+### Sleeping when empty: opt-in, and what it touches (2026-12-27)
+
+Asked for by the owner to cut idle memory. Measured on the live host that day:
+nobody on for 7 days, about 15 hours of play in the month, and Java holding
+9.7 GB (6.9 resident, 2.8 in swap, with the host's 4 GB of swap full). The host
+also runs the owner's Odoo stack now, so that memory has other users.
+
+`server/docker-compose.sleep.yml`, enabled per host with `COMPOSE_FILE` in
+`.env`. The design is in `server/sleep/sleeper.py`, and `server/README.md`
+"Sleeping when empty" covers use. What is easy to break from elsewhere:
+
+- **`/data/.sleep/state` decides sleep or restart.** Only the watcher writes
+  it, just before it stops the server. So `stop` over RCON is **still a
+  restart**, and everything above about restarts holds with this on.
+- **The bot reads the same file** to tell asleep from crashed. **Deploy the
+  bot's `sleeping.py` first.** An older bot sees a server that is down: a
+  failed backup every two hours, and `/ia whitelist` fails for a new player
+  unless somebody happens to be on.
+- **The sleeping server never answers an RCON command except `wake`.** It hangs
+  up instead. Do not make it reply politely: the bot would take a reply to
+  `whitelist add` as success.
+- **BlueMap is down while it sleeps.** It lives in the server's JVM. Its tiles
+  are plain files in `/data/bluemap/web`, so a small web server could keep the
+  map up. That has not been built.
+
+**Tested on 2026-12-27 on a throwaway local stack** (a copy of the local
+world, `SLEEP_AFTER_MINUTES=1`): 3.3 GB awake, 11 MB asleep, back up 46-53 s
+after a join, and a clean `Stopping server` / `All dimensions are saved` every
+time. Also covered: strangers refused, `stop` still restarting, a crash still
+restarting, a container restart while asleep staying asleep, and a backup, a
+Chunky run and open connections each holding sleep off. The bot's real RCON
+client and backup code were run against the sleeping container. **Not tested: a
+real Forge client joining.** Joins were made by a script that speaks the
+protocol. **Not on the live host yet.**
+
+Rejected, so they are not re-tried: **mc-router** and **lazymc-docker-proxy**
+need `/var/run/docker.sock` behind the public game port. Plain **lazymc** stays
+in the path as a proxy, so every player appears as 127.0.0.1. The image's
+**autopause** freezes Java but frees no memory, and its **autostop** has
+nothing to wake it and does not know about backups or Chunky.
+
 ### A stop must outlive Docker's 10-second kill (2026-11-05)
 
 Reported from 2.4.0: after a crash or an update, **inventories were kept but

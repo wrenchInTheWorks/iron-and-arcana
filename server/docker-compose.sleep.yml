@@ -1,0 +1,19 @@
+# Optional: stop the server while nobody is on it, start it when somebody joins.
+#
+# Turned on per host from .env, so nothing here is on by default:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.sleep.yml
+#
+# (; instead of : on Windows), then `docker compose up -d`. Remove the line and
+# `up -d` again to undo it.
+# How it works is in sleep/sleeper.py, and what changes for players in
+# README.md, "Sleeping when empty".
+
+services:
+  minecraft:
+    entrypoint: ["bash", "/sleep/entrypoint.sh"]
+    environment:
+      # 0 = never sleep.
+      SLEEP_AFTER_MINUTES: "${SLEEP_AFTER_MINUTES:-15}"
+    volumes:
+      - ./sleep:/sleep:ro

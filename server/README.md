@@ -98,6 +98,60 @@ inside the container, so `RCON_PASSWORD` never crosses the network. The Discord
 bot reaches it over the compose network rather than a published port, which is
 why the two have to run on the same host.
 
+## Sleeping when empty
+
+Off by default. Turned on, the server stops itself after 15 minutes with nobody
+playing and starts again when somebody joins. Java never hands memory back
+while it runs, so this is the only way an empty server stops costing ~10 GB.
+Asleep, the container uses about 10 MB.
+
+In `.env`:
+
+```
+COMPOSE_FILE=docker-compose.yml:docker-compose.sleep.yml
+SLEEP_AFTER_MINUTES=15
+```
+
+then `docker compose up -d`. To undo it, remove the `COMPOSE_FILE` line and
+`up -d` again. On Windows, separate the two files with `;` instead of `:`.
+
+**What players see.** The server list shows it as asleep. The first join is
+refused with "starting now, give it about a minute", because Minecraft gives up
+on a login after 30 seconds and the pack takes about 70 to start. While it
+starts, the list shows it as offline. Then they join as normal.
+
+**Who can wake it.** Anyone on the whitelist, and ops. Everyone else is refused
+and it stays asleep, which matters because port 25565 is scanned constantly.
+From the host:
+
+```bash
+docker compose exec minecraft rcon-cli wake
+```
+
+**What is down while it sleeps:** RCON, and **the BlueMap web map**, which runs
+inside the Minecraft server.
+
+**What does not send it to sleep:** a player, a join in progress, a Chunky
+pre-generation, or a backup (anything that has turned saving off). `/stop`,
+`/ia mod restart`, a crash and a reboot still bring it straight back up.
+
+**Updating while it is asleep** works, but nothing is installed until it wakes.
+Run `rcon-cli wake` after `docker compose up -d` if you want to watch the update
+land.
+
+Every wake is a full start, so packwiz-installer checks the pack on GitHub each
+time. If the connection drops at that moment the start fails, and Docker tries
+again until it works.
+
+The container is never stopped. A small Python script holds the game port while
+Java is not running, and steps aside when it is, so nothing sits between
+players and the server during play and nothing needs the Docker socket. The
+design notes are at the top of `sleep/sleeper.py`. Its tests need no server:
+
+```bash
+python sleep/test_sleeper.py
+```
+
 ## Crashes, logs and rollbacks
 
 ### Where to find the logs
